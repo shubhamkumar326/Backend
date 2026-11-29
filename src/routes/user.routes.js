@@ -1,20 +1,20 @@
 import {Router } from "express";
-import {loginuser, registerUser} from "../controllers/user.controler.js"
+import {loginuser, registerUser,logOutUser} from "../controllers/user.controler.js"
 
 import { upload} from "../middlewares/multer.js"
-import { LogOut } from "lucide-react";
+import { veryfyJWT } from"../middlewares/auth.js"
 
 const router =Router()
 
 router.route("/register").post(
     upload.fields([
        {
-        name :"avatar",
+        name: "avatar",
         maxCount:1
 
        },
        {
-        name:"coverImaage",
+        name:"coverImage",
         maxCount:1,
        } ,
     ]),
@@ -23,7 +23,7 @@ router.route("/register").post(
 
 router.route("/login").post(loginuser)
 
-router.route("/logot").post(veryfyJWT,logOutUser)
+router.route("/logout").post(veryfyJWT,logOutUser)
 
 
 

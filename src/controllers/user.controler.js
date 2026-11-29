@@ -3,6 +3,8 @@ import {Apierror} from "../utils/Apierror.js"
 import{User} from "../models/user.model.js"
 import{uploadOnCloudinary} from "../utils/cloudinary.js"
 import {ApiResponse} from "../utils/ApiResponse.js"
+import jwt from "jsonwebtoken"
+import { html, th } from "framer-motion/client";
 
 const generateAccessAndRefreshToken =async (userId)=>
 {
@@ -23,6 +25,9 @@ const registerUser =asyncHandler(async (req ,res)=>{
     //  res.status(200).json({
     //     massage :"ok"
     // })
+
+    console.log("FILES:", req.files);
+    console.log("BODY:", req.body);
 
     const {fullName,email,username,password} =req.body
     console.log('email:',email);
@@ -45,38 +50,40 @@ const registerUser =asyncHandler(async (req ,res)=>{
         throw new Apierror(409,"user with email or useranme already exist")
     }
 
-    const avatarlocalpath= req.files?.avatar?.[0]?.path;
-//    const coverImagelocalpath= req.files?.coverImage?.[0]?.path;
+    const avatarLocalPath = req.files?.avatar?.[0]?.path;
 
-   let coverImagelocalpath ;
-   if(req.files && Array.isArray(req.files.coverImage)&& req.files.coverImage.length>0){
-    coverImagelocalpath = req.files.coverImage[0].path
-   }
+    console.log("Avatar Path:", avatarLocalPath);
 
-   if(!avatarlocalpath){
-    throw new Apierror (400,"avatar is requierd")
+    if (!avatarLocalPath) {
+    throw new ApiError(400, "Avatar is required");
+    }
 
-   }
-   const avatar= await uploadOnCloudinary(avatarlocalpath);
-   const coverImage=await uploadOnCloudinary(coverImagelocalpath)
-   
-   
-   
-   if(!avatar){
-        throw new Apierror (400,"avatar is requierd")
+   let coverImageLocalPath;
 
-   }
-   if (coverImagelocalpath) {
-    coverImage = await uploadOnCloudinary(coverImagelocalpath);
+if (req.files?.coverImage?.length > 0) {
+    coverImageLocalPath = req.files.coverImage[0].path;
 }
-    await User.create({
+
+  
+const avatar = await uploadOnCloudinary(avatarLocalPath);
+   
+     if (!avatar) {
+    throw new Apierror(400, "Avatar upload failed");
+}
+let coverImage;
+
+if (coverImageLocalPath) {
+    coverImage = await uploadOnCloudinary(coverImageLocalPath);
+}
+
+await User.create({
     fullName,
-    avatar:avatar.url,
-    coverImage:coverImage?.url || "",
+    avatar: avatar.url,
+    coverImage: coverImage?.url || "",
     email,
     password,
-    username:username.toLowerCase()
-   })
+    username: username.toLowerCase()
+});
      const createdUser = await User.findById(user._id).select(
         "-password -refreshToken"
      )
@@ -87,24 +94,24 @@ const registerUser =asyncHandler(async (req ,res)=>{
      return res.status(200).json(
         new ApiResponse (200,  "user registered successfully")
      )
-})
-
+});
 
 const loginuser =asyncHandler (async (req,res)=>{
-    const {email,username,pasword} =req.body
+    const {email,username,password} =req.body
 
-    if(!username ||!email){
+    if(!(username || email)){
         throw new Apierror (400,"username or pasword is required")
     }
     const user = await User.findOne({ 
         $or: [{username },{email}]
      })
      if(!user){
-        throw new Apierror(400,"user is exist")
+        throw new Apierror(400,"user doses not exist")
 
      }
 
      const ispasswordvalid = await user.isPasswordCorrect(password)
+     
      if(!ispasswordvalid){
         throw new Apierror(400,"enter valid password")
      }
@@ -134,10 +141,10 @@ const loginuser =asyncHandler (async (req,res)=>{
 
 })
 
-const logOutUser= asyncHandler (async(req,res)=>
+const logOutUser= asyncHandler(async(req,res)=>
 
 {
-  await user.findByIdAndUpdate(
+  await User.findByIdAndUpdate(
     req.user._id,{
         $set:{
             refreshToken:undefined
@@ -159,8 +166,39 @@ const logOutUser= asyncHandler (async(req,res)=>
 
 })
 
+const refreshAccessToken = asyncHandler(async (req,res)=>{
+    const incomingRefreshToken = req.cookies.refresToken || req.body.refresToken
+    if(incomingRefreshToken) {
+        throw new Apierror (401 ,"unauthorized request")
+    }
+     const decodedToken=jwt.verify(
+        incomingRefreshToken,
+        process.env.REFRESH_TOKEN_SECRET
+    )
+
+    const user = await User.findById(decodedToken?._id)
+    if(!user){
+        throw new Apierror ( 401,"invalid refresh token")
+    }
+    if (incomingRefreshToken !== user?.refreshToken){
+        throw new Apierror(401,"refresh token is expired or used")
+
+    }
+    const options={
+        httpOnly:true,
+        secure:true
+    }
+     generateAccessAndRefreshToken(user._id)
+    return res
+    .status (200)
+    .cookie("accessToken")
+}
+)
+
+
 export {
     registerUser,
+    loginuser,
     logOutUser
 
 }
