@@ -1,5 +1,5 @@
 import {Router } from "express";
-import {loginuser, registerUser,logOutUser} from "../controllers/user.controler.js"
+import {loginuser, registerUser,logOutUser, refreshAccessToken} from "../controllers/user.controler.js"
 
 import { upload} from "../middlewares/multer.js"
 import { veryfyJWT } from"../middlewares/auth.js"
@@ -24,6 +24,8 @@ router.route("/register").post(
 router.route("/login").post(loginuser)
 
 router.route("/logout").post(veryfyJWT,logOutUser)
+router.route("/refresh-token").post(refreshAccessToken)
+
 
 
 

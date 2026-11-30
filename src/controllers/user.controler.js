@@ -4,7 +4,6 @@ import{User} from "../models/user.model.js"
 import{uploadOnCloudinary} from "../utils/cloudinary.js"
 import {ApiResponse} from "../utils/ApiResponse.js"
 import jwt from "jsonwebtoken"
-import { html, th } from "framer-motion/client";
 
 const generateAccessAndRefreshToken =async (userId)=>
 {
@@ -171,27 +170,41 @@ const refreshAccessToken = asyncHandler(async (req,res)=>{
     if(incomingRefreshToken) {
         throw new Apierror (401 ,"unauthorized request")
     }
-     const decodedToken=jwt.verify(
-        incomingRefreshToken,
-        process.env.REFRESH_TOKEN_SECRET
-    )
 
-    const user = await User.findById(decodedToken?._id)
-    if(!user){
-        throw new Apierror ( 401,"invalid refresh token")
-    }
-    if (incomingRefreshToken !== user?.refreshToken){
-        throw new Apierror(401,"refresh token is expired or used")
-
-    }
-    const options={
-        httpOnly:true,
-        secure:true
-    }
-     generateAccessAndRefreshToken(user._id)
-    return res
-    .status (200)
-    .cookie("accessToken")
+   try {
+      const decodedToken=jwt.verify(
+         incomingRefreshToken,
+         process.env.REFRESH_TOKEN_SECRET
+     )
+ 
+     const user = await User.findById(decodedToken?._id)
+     if(!user){
+         throw new Apierror ( 401,"invalid refresh token")
+     }
+     if (incomingRefreshToken !== user?.refreshToken){
+         throw new Apierror(401,"refresh token is expired or used")
+ 
+     }
+     const options={
+         httpOnly:true,
+         secure:true
+     }
+     const {accessToken,NewrefresToken}= await generateAccessAndRefreshToken(user._id)
+     return res
+     .status (200)
+     .cookie("accessToken" ,accessToken,options)
+     .cookie("refreshToken",NewrefresToken,options)
+     .json(
+         new ApiResponse(
+            200,
+            {accessToken,NewrefresToken},
+            "access token refreshed" 
+         )
+     )
+   } catch (error) {
+    throw new Apierror(401,error?.massage)||"invalid refresh token"
+    
+   }
 }
 )
 
@@ -199,6 +212,7 @@ const refreshAccessToken = asyncHandler(async (req,res)=>{
 export {
     registerUser,
     loginuser,
-    logOutUser
+    logOutUser,
+    refreshAccessToken
 
 }
