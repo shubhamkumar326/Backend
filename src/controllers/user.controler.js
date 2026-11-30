@@ -6,6 +6,7 @@ import {ApiResponse} from "../utils/ApiResponse.js"
 import jwt from "jsonwebtoken"
 import { use } from "react";
 import { Aperture } from "lucide-react";
+import { subscription } from "../models/subscription.model.js";
 
 const generateAccessAndRefreshToken =async (userId)=>
 {
@@ -232,7 +233,7 @@ const changeCurrentpassword=asyncHandler(async(req,res)=>{
     const getCurrentUser = asyncHandler(async(req,res)=>{
         return res
         .status(200)
-        .json(200, req.user ,"current user fetched successfully"
+        .json(new ApiResponse(200, req.user ,"current user fetched successfully")
         )
         
 })
@@ -240,11 +241,11 @@ const changeCurrentpassword=asyncHandler(async(req,res)=>{
 const updateAccountDetailed = asyncHandler(async(req,res)=>{
     const {fullName,email}=req.body
 
-    if(!(fullName||email)){
+    if((!fullName||!email)){
         throw new Apierror(400,"its all required")
 
     }
-    User.findByIdAndUpdate(
+    const user = await User.findByIdAndUpdate(
         req.user?._id,
         {
             $set:{
@@ -258,7 +259,7 @@ const updateAccountDetailed = asyncHandler(async(req,res)=>{
     return res 
     .status(200)
     .json(
-        new Apierror(400,"user updated")
+        new Apierror(400, user,"user updated")
     )
 })
 
@@ -310,10 +311,82 @@ const updatedUserCoverImage=asyncHandler(async(req,res)=>{
     .status(200)
     .json(
         new Apierror(200,user,"cover Image Updated successfully")
-    )
-
+    );
 
 })
+ const getChannelProfile=asyncHandler(async(req,res)=>{
+    const {username}=req.params
+    if(!username?.trim()){
+        throw new Apierror(400, "username is missing")
+    }
+    const channel = await User.aggregate([
+        { 
+            $match:{
+                username:username?.toLowerCase()
+            }
+        },
+        {
+            $lookup:{
+                from:"subscriptions",
+                localField:"_id",
+                foreignField:"chennel",
+                as:"subscribers"
+
+            }
+        },
+        {
+            $lookup:{
+                from:"subscriptions",
+                localField:"_id",
+                foreignField:"subscriber",
+                as:"subscriberdTo"
+            }
+        },
+        {
+            $addFields:{
+                subscribersCount:{
+                    $size:"$subscriber"
+
+                },
+                channelsSubscriberedTo:{
+                    $size:"subscriberdTo"
+
+                },
+                isSubscribed:{
+                    $cond:{
+                        if:{$in :[req.user?._id,"$subscriber.subscriber"]},
+                        then:true,
+                        else:false
+                    }
+                }
+            }
+        },     
+        {
+            $project:{
+                fullName:1,
+                username:1,
+                subsubscribersCount:1,
+                channelsSubscriberedTo:1,
+                isSubscribed:1,
+                avatar:1,
+                coverImage:1,
+                email:1
+
+            }
+        }
+    ])
+    if(!channel?.length){
+        throw new Apierror(404,"channel dose not exists")
+    }
+    return res 
+    .status(200)
+    .json(
+        new ApiResponse(200,channel[0],"user channel fetchedd successfully")
+    )
+ })
+
+
+
 export {
     registerUser,
     loginuser,
@@ -323,6 +396,7 @@ export {
     getCurrentUser,
     updateAccountDetailed,
     updatedUserAvatar,
-    updatedUserCoverImage
+    updatedUserCoverImage,
+    getChannelProfile
 
 }
